@@ -1380,21 +1380,11 @@ function updateWorldInfo(pool, world) {
     if (!world.filename) return Promise.resolve();
 
     return new Promise((resolve, reject) => {
-        const titleJPValue = world.titleJP ? `'${world.titleJP}'` : 'NULL';
-        const authorValue = world.author ? `'${world.author}'` : 'NULL';
-        const mapUrlValue = world.mapUrl ? `'${world.mapUrl.replace(/'/g, "''")}'` : 'NULL';
-        const mapLabelValue = world.mapLabel ? `'${world.mapLabel.replace(/'/g, "''")}'` : 'NULL';
-        const bgmUrlValue = world.bgmUrl ? `'${world.bgmUrl.replace(/'/g, "''")}'` : 'NULL';
-        const bgmLabelValue = world.bgmLabel ? `'${world.bgmLabel.replace(/'/g, "''")}'` : 'NULL';
-        const verAddedValue = world.verAdded ? `'${world.verAdded}'` : 'NULL';
-        const verRemovedValue = world.verRemoved ? `'${world.verRemoved}'` : 'NULL';
-        const verUpdatedValue = world.verUpdated ? `'${world.verUpdated}'` : 'NULL';
-        const verGapsValue = world.verGaps ? `'${world.verGaps}'` : 'NULL';
-        const fgColorValue = world.fgColor ? `'${world.fgColor}'` : 'NULL';
-        const bgColorValue = world.bgColor ? `'${world.bgColor}'` : 'NULL';
-        const removedValue = world.removed ? '1' : '0';
-        const filename = world.filename ? `'${world.filename.replace(/'/g, "''")}'` : 'NULL';
-        pool.query(`UPDATE worlds SET titleJP=${titleJPValue}, author=${authorValue}, filename=${filename}, mapUrl=${mapUrlValue}, mapLabel=${mapLabelValue}, bgmUrl=${bgmUrlValue}, bgmLabel=${bgmLabelValue}, verAdded=${verAddedValue}, verRemoved=${verRemovedValue}, verUpdated=${verUpdatedValue}, verGaps=${verGapsValue}, fgColor=${fgColorValue}, bgColor=${bgColorValue}, removed=${removedValue} WHERE id=${world.id}`,
+        const values = [world.titleJP || null, world.author || null, world.filename || null,
+            world.mapUrl || null, world.mapLabel || null, world.bgmUrl || null, world.bgmLabel || null,
+            world.verAdded || null, world.verRemoved || null, world.verUpdated || null, world.verGaps || null,
+            world.fgColor || null, world.bgColor || null, world.removed ? 1 : 0, world.id];
+        pool.query('UPDATE worlds SET titleJP=?, author=?, filename=?, mapUrl=?, mapLabel=?, bgmUrl=?, bgmLabel=?, verAdded=?, verRemoved=?, verUpdated=?, verGaps=?, fgColor=?, bgColor=?, removed=? WHERE id=?', values,
         (err, _) => {
             if (err) {
                 console.error(`Error updating world ${world.title} (${world.id})`);
@@ -1434,36 +1424,20 @@ function updateWorlds(pool, worldData) {
                 if (updatedWorlds.length) {
                     const updateWorlds = [];
                     for (let updatedWorld of updatedWorlds)
-                        updateWorlds.push(updateWorldInfo(pool, updatedWorld).catch(err => console.error(err)));
-                    Promise.allSettled(updateWorlds).finally(() => resolve());
+                        updateWorlds.push(updateWorldInfo(pool, updatedWorld));
+                    Promise.all(updateWorlds).then(() => resolve()).catch(reject);
                 } else
                     resolve();
             };
             const newWorldNames = Object.keys(newWorldsByName);
             if (newWorldNames.length) {
                 const newWorlds = newWorldNames.map(worldName => newWorldsByName[worldName]);
-                let i = 0;
-                let worldsQuery = 'INSERT INTO worlds (title, titleJP, author, depth, minDepth, filename, mapUrl, mapLabel, bgmUrl, bgmLabel, verAdded, verRemoved, verUpdated, verGaps, fgColor, bgColor, removed, secret) VALUES ';
-                for (const newWorld of newWorlds) {
-                    if (i++)
-                        worldsQuery += ", ";
-                    const title = newWorld.title.replace(/'/g, "''");
-                    const titleJPValue = newWorld.titleJP ? `'${newWorld.titleJP}'` : 'NULL';
-                    const authorValue = newWorld.author ? `'${newWorld.author}'` : 'NULL';
-                    const mapUrlValue = newWorld.mapUrl ? `'${newWorld.mapUrl.replace(/'/g, "''")}'` : 'NULL';
-                    const mapLabelValue = newWorld.mapLabel ? `'${newWorld.mapLabel.replace(/'/g, "''")}'` : 'NULL';
-                    const bgmUrlValue = newWorld.bgmUrl ? `'${newWorld.bgmUrl.replace(/'/g, "''")}'` : 'NULL';
-                    const bgmLabelValue = newWorld.bgmLabel ? `'${newWorld.bgmLabel.replace(/'/g, "''")}'` : 'NULL';
-                    const verAddedValue = newWorld.verAdded ? `'${newWorld.verAdded}'` : 'NULL';
-                    const verRemovedValue = newWorld.verRemoved ? `'${newWorld.verRemoved}'` : 'NULL';
-                    const verUpdatedValue = newWorld.verUpdated ? `'${newWorld.verUpdated}'` : 'NULL';
-                    const verGapsValue = newWorld.verGaps ? `'${newWorld.verGaps}'` : 'NULL';
-                    const fgColorValue = newWorld.fgColor ? `'${newWorld.fgColor}'` : 'NULL';
-                    const bgColorValue = newWorld.bgColor ? `'${newWorld.bgColor}'` : 'NULL';
-                    const removedValue = newWorld.removed ? '1' : '0';
-                    worldsQuery += `('${title}', ${titleJPValue}, ${authorValue}, 0, 0, '${newWorld.filename.replace(/'/g, "''")}', ${mapUrlValue}, ${mapLabelValue}, ${bgmUrlValue}, ${bgmLabelValue}, ${verAddedValue}, ${verRemovedValue}, ${verUpdatedValue}, ${verGapsValue}, ${fgColorValue}, ${bgColorValue}, ${removedValue}, 0)`;
-                }
-                pool.query(worldsQuery, (err, result) => {
+                const worldsQuery = 'INSERT INTO worlds (title, titleJP, author, depth, minDepth, filename, mapUrl, mapLabel, bgmUrl, bgmLabel, verAdded, verRemoved, verUpdated, verGaps, fgColor, bgColor, removed, secret) VALUES ?';
+                const values = newWorlds.map(world => [world.title, world.titleJP || null, world.author || null, 0, 0, world.filename,
+                    world.mapUrl || null, world.mapLabel || null, world.bgmUrl || null, world.bgmLabel || null,
+                    world.verAdded || null, world.verRemoved || null, world.verUpdated || null, world.verGaps || null,
+                    world.fgColor || null, world.bgColor || null, world.removed ? 1 : 0, 0]);
+                pool.query(worldsQuery, [values], (err, result) => {
                     if (err) return reject(err);
                     if (result.affectedRows !== newWorlds.length)
                         return reject(new Error(`Expected to insert ${newWorlds.length} worlds, inserted ${result.affectedRows}`));
