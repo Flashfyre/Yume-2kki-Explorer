@@ -1,4 +1,4 @@
-// Version 7.1.4 yume-2kki-explorer - https://github.com/Flashfyre/Yume-2kki-Explorer#readme
+// Version 7.1.5 yume-2kki-explorer - https://github.com/Flashfyre/Yume-2kki-Explorer#readme
 (function (global, factory) {
 	typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports) :
 	typeof define === 'function' && define.amd ? define(['exports'], factory) :
@@ -96900,7 +96900,7 @@ function InsertStackElement(node, body) {
 
 	var collectableIdsExports = requireCollectableIds();
 
-	var version = "7.1.4";
+	var version = "7.1.5";
 
 	function initGraphTouch(element) {
 	    const pointers = new Map();

@@ -46,8 +46,8 @@ let updateSuccess = null;
 let updateTask = null;
 var updateTaskStartTime;
 
-function getYumeWiki(url, callback, query) {
-    const request = getWiki(url, query, yumeWikiHeaders);
+function getYumeWiki(url, callback, query, options) {
+    const request = getWiki(url, query, yumeWikiHeaders, options);
     if (callback)
         request.then(response => {
             try {
@@ -2521,6 +2521,8 @@ function updateEffectData(pool, worldData) {
                     if (effectDataByName.hasOwnProperty(effectName)) {
                         const effect = effectDataByName[effectName];
                         effect.id = row.id;
+                        if (effect.methodJPUnavailable)
+                            effect.methodJP = row.methodJP;
                         if (row.name !== effect.name || row.nameJP !== effect.nameJP || row.worldId !== effect.worldId || row.ordinal !== effect.ordinal ||
                             row.filename !== effect.filename || row.method !== effect.method || row.methodJP !== effect.methodJP)
                             updatedEffects.push(effect);
@@ -2625,10 +2627,29 @@ function getEffectWikiData(worldData) {
             if (!effectData.length)
                 return reject(new Error('No effects found in the wiki page; keeping existing data'));
             setUpdateTask('fetchEffectDataJP');
-            const addEffectDataJPMethods = effectData.filter(e => e.nameJP).map(e => addEffectDataJPMethod(e).catch(err => console.error(err)));
-            Promise.allSettled(addEffectDataJPMethods).finally(() => resolve(effectData));
+            addEffectDataJPMethods(effectData).then(() => resolve(effectData)).catch(reject);
         });
     });
+}
+
+async function addEffectDataJPMethods(effectData) {
+    let unavailable = false;
+    for (const effect of effectData.filter(e => e.nameJP)) {
+        if (unavailable) {
+            effect.methodJPUnavailable = true;
+            continue;
+        }
+        try {
+            await addEffectDataJPMethod(effect);
+        } catch (err) {
+            effect.methodJPUnavailable = true;
+            if (err.status !== 404)
+                unavailable = true;
+            console.warn(`Could not fetch Japanese effect description for ${effect.name}; keeping the existing description: ${err.message}`);
+        }
+    }
+    if (unavailable)
+        console.warn('Japanese effect wiki unavailable; skipped remaining descriptions and kept existing translations');
 }
 
 function addEffectDataJPMethod(effect) {
@@ -2658,7 +2679,7 @@ function addEffectDataJPMethod(effect) {
             }
 
             resolve();
-        });
+        }, null, { retries: 0, interval: 1000 });
     });
 }
 

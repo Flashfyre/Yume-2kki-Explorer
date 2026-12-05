@@ -3,7 +3,7 @@ const superagent = require('superagent');
 const queues = new Map();
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
-function getWiki(url, query, headers) {
+function getWiki(url, query, headers, options = {}) {
     const host = new URL(url).host;
     if (!queues.has(host))
         queues.set(host, { slots: [Promise.resolve(), Promise.resolve()], index: 0, turn: Promise.resolve(), nextStart: 0, retryAt: 0 });
@@ -16,7 +16,7 @@ function getWiki(url, query, headers) {
             const turn = queue.turn.then(async () => {
                 while (Math.max(queue.nextStart, queue.retryAt) > Date.now())
                     await wait(Math.max(queue.nextStart, queue.retryAt) - Date.now());
-                queue.nextStart = Date.now() + 100;
+                queue.nextStart = Date.now() + (options.interval ?? 100);
             });
             queue.turn = turn.catch(() => {});
             await turn;
@@ -27,7 +27,7 @@ function getWiki(url, query, headers) {
                 return response;
             } catch (err) {
                 const status = err.status || err.response?.status;
-                if (attempt >= 3 || ![429, 502, 503, 504].includes(status)) {
+                if (attempt >= (options.retries ?? 3) || ![429, 502, 503, 504].includes(status)) {
                     err.message = `${url}: ${err.message}`;
                     throw err;
                 }
