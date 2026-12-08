@@ -2245,8 +2245,8 @@ function updateAuthorInfo(pool, authorInfo) {
                 if (updatedAuthorInfo.length) {
                     const updateAuthorInfo = [];
                     for (let author of updatedAuthorInfo)
-                        updateAuthorInfo.push(updateAuthor(pool, author).catch(err => console.error(err)));
-                    Promise.allSettled(updateAuthorInfo).finally(() => resolve());
+                        updateAuthorInfo.push(updateAuthor(pool, author));
+                    Promise.all(updateAuthorInfo).then(() => resolve()).catch(reject);
                 } else
                     resolve();
             };
@@ -2254,16 +2254,12 @@ function updateAuthorInfo(pool, authorInfo) {
             const callback = function () {
                 const newAuthorNames = Object.keys(newAuthorInfoByName);
                 if (newAuthorNames.length) {
-                    let i = 0;
-                    let authorInfoQuery = 'INSERT INTO author_info (name, nameJP) VALUES ';
-                    for (let a in newAuthorInfoByName) {
-                        const newAuthorInfo = newAuthorInfoByName[a];
-                        if (i++)
-                            authorInfoQuery += ", ";
-                        const nameJP = newAuthorInfo.nameJP ? `'${newAuthorInfo.nameJP}'` : 'NULL';
-                        authorInfoQuery += `('${newAuthorInfo.name}', ${nameJP})`;
-                    }
-                    pool.query(authorInfoQuery, (err, res) => {
+                    const authorInfoQuery = 'INSERT INTO author_info (name, nameJP) VALUES ?';
+                    const values = newAuthorNames.map(name => {
+                        const author = newAuthorInfoByName[name];
+                        return [author.name, author.nameJP || null];
+                    });
+                    pool.query(authorInfoQuery, [values], (err, res) => {
                         if (err) return reject(err);
                         const insertedRows = res.affectedRows;
                         const authorInfoRowIdsQuery = `SELECT r.id FROM (SELECT id FROM author_info ORDER BY id DESC LIMIT ${insertedRows}) r ORDER BY 1`;
@@ -2288,8 +2284,7 @@ function updateAuthorInfo(pool, authorInfo) {
 
 function updateAuthor(pool, author) {
     return new Promise((resolve, reject) => {
-        const nameJP = author.nameJP ? `'${author.nameJP}'` : 'NULL';
-        pool.query(`UPDATE author_info SET nameJP=${nameJP} WHERE id=${author.id}`, (err, _) => {
+        pool.query('UPDATE author_info SET nameJP=? WHERE id=?', [author.nameJP || null, author.id], (err, _) => {
             if (err) return reject(err);
             resolve();
         });
@@ -2436,8 +2431,8 @@ function updateVersionInfo(pool, versionInfo) {
                 if (updatedVersionInfo.length) {
                     const updateVersionInfo = [];
                     for (let version of updatedVersionInfo)
-                        updateVersionInfo.push(updateVersion(pool, version).catch(err => console.error(err)));
-                    Promise.allSettled(updateVersionInfo).finally(() => resolve());
+                        updateVersionInfo.push(updateVersion(pool, version));
+                    Promise.all(updateVersionInfo).then(() => resolve()).catch(reject);
                 } else
                     resolve();
             };
@@ -2445,17 +2440,14 @@ function updateVersionInfo(pool, versionInfo) {
             const callback = function () {
                 const newVersionNames = Object.keys(newVersionInfoByName);
                 if (newVersionNames.length) {
-                    let i = 0;
-                    let versionInfoQuery = 'INSERT INTO version_info (name, authors, releaseDate) VALUES ';
-                    for (let a in newVersionInfoByName) {
-                        const newVersionInfo = newVersionInfoByName[a];
-                        if (i++)
-                            versionInfoQuery += ", ";
-                        const authors = newVersionInfo.authors ? `'${newVersionInfo.authors}'` : 'NULL';
-                        const releaseDate = newVersionInfo.releaseDate && !isNaN(newVersionInfo.releaseDate) ? `'${newVersionInfo.releaseDate.toISOString().slice(0, 19).replace('T', ' ')}'` : 'NULL';
-                        versionInfoQuery += `('${newVersionInfo.name}', ${authors}, ${releaseDate})`;
-                    }
-                    pool.query(versionInfoQuery, (err, res) => {
+                    const versionInfoQuery = 'INSERT INTO version_info (name, authors, releaseDate) VALUES ?';
+                    const values = newVersionNames.map(name => {
+                        const version = newVersionInfoByName[name];
+                        const releaseDate = version.releaseDate && !isNaN(version.releaseDate)
+                            ? version.releaseDate.toISOString().slice(0, 19).replace('T', ' ') : null;
+                        return [version.name, version.authors || null, releaseDate];
+                    });
+                    pool.query(versionInfoQuery, [values], (err, res) => {
                         if (err) return reject(err);
                         const insertedRows = res.affectedRows;
                         const versionInfoRowIdsQuery = `SELECT r.id FROM (SELECT id FROM version_info ORDER BY id DESC LIMIT ${insertedRows}) r ORDER BY 1`;
@@ -2480,9 +2472,9 @@ function updateVersionInfo(pool, versionInfo) {
 
 function updateVersion(pool, version) {
     return new Promise((resolve, reject) => {
-        const authors = version.authors ? `'${version.authors}'` : 'NULL';
-        const releaseDate = version.releaseDate && !isNaN(version.releaseDate) ? `'${version.releaseDate.toISOString().slice(0, 19).replace('T', ' ')}'` : 'NULL';
-        pool.query(`UPDATE version_info SET authors=${authors}, releaseDate=${releaseDate} WHERE id=${version.id}`, (err, _) => {
+        const releaseDate = version.releaseDate && !isNaN(version.releaseDate)
+            ? version.releaseDate.toISOString().slice(0, 19).replace('T', ' ') : null;
+        pool.query('UPDATE version_info SET authors=?, releaseDate=? WHERE id=?', [version.authors || null, releaseDate, version.id], (err, _) => {
             if (err) return reject(err);
             resolve();
         });
